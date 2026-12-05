@@ -9,11 +9,6 @@ import (
 func TestXLSReadFormulaResults(t *testing.T) {
 	t.Parallel()
 
-	f, err := xls.OpenFile("testdata/formula.xls")
-	if err != nil {
-		t.Fatalf("failed to open formula.xls: %v", err)
-	}
-
 	want := []xls.Cell{
 		{Column: "A", Type: xls.TypeNumeric, Value: float64(3), Index: 0},
 		{Column: "A", Type: xls.TypeBoolean, Value: true, Index: 0},
@@ -22,18 +17,18 @@ func TestXLSReadFormulaResults(t *testing.T) {
 		{Column: "A", Type: xls.TypeNumeric, Value: float64(4), Index: 0},
 	}
 
-	rows := 0
-	for row := range f.ReadRows("Sheet 1") {
+	rows := readRows(openFile(t, "formula.xls"), "Sheet 1")
+	if len(rows) != len(want) {
+		t.Fatalf("read %d rows, want %d", len(rows), len(want))
+	}
+
+	for i, row := range rows {
 		if row.Error != nil {
 			t.Fatalf("row %d error: %v", row.Index, row.Error)
 		}
 
-		if rows >= len(want) {
-			t.Fatalf("unexpected extra row %d", row.Index)
-		}
-
-		if row.Index != rows {
-			t.Fatalf("row index = %d, want %d", row.Index, rows)
+		if row.Index != i {
+			t.Fatalf("row index = %d, want %d", row.Index, i)
 		}
 
 		var result xls.Cell
@@ -44,14 +39,8 @@ func TestXLSReadFormulaResults(t *testing.T) {
 			}
 		}
 
-		if expected := want[rows]; result != expected {
-			t.Errorf("row %d result = %#v, want %#v", row.Index, result, expected)
+		if result != want[i] {
+			t.Errorf("row %d result = %#v, want %#v", row.Index, result, want[i])
 		}
-
-		rows++
-	}
-
-	if rows != len(want) {
-		t.Fatalf("read %d rows, want %d", rows, len(want))
 	}
 }

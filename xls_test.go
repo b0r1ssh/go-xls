@@ -14,10 +14,7 @@ func TestXLSOpenFile(t *testing.T) {
 	t.Run("open valid file", func(t *testing.T) {
 		t.Parallel()
 
-		_, err := xls.OpenFile("testdata/empty.xls")
-		if err != nil {
-			t.Fatalf("failed to open file: %v", err)
-		}
+		openFile(t, "empty.xls")
 	})
 
 	t.Run("open non-existent file", func(t *testing.T) {
@@ -50,10 +47,7 @@ func TestXLSOpenFile(t *testing.T) {
 	t.Run("open file with valid SST record", func(t *testing.T) {
 		t.Parallel()
 
-		_, err := xls.OpenFile("testdata/valid_sst.xls")
-		if err != nil {
-			t.Fatalf("failed to open file with valid SST record: %v", err)
-		}
+		openFile(t, "valid_sst.xls")
 	})
 
 	t.Run("open file with malformed SST record", func(t *testing.T) {
@@ -119,12 +113,7 @@ func TestXLSSheetNames(t *testing.T) {
 	t.Run("sheet names of empty file", func(t *testing.T) {
 		t.Parallel()
 
-		f, err := xls.OpenFile("testdata/empty.xls")
-		if err != nil {
-			t.Fatalf("failed to open file: %v", err)
-		}
-
-		names := f.SheetNames()
+		names := openFile(t, "empty.xls").SheetNames()
 		if len(names) != 1 {
 			t.Fatalf("expected 1 sheet name, got %d", len(names))
 		}
@@ -133,12 +122,7 @@ func TestXLSSheetNames(t *testing.T) {
 	t.Run("sheet name with non-Latin1 characters", func(t *testing.T) {
 		t.Parallel()
 
-		f, err := xls.OpenFile("testdata/unicode_sheet.xls")
-		if err != nil {
-			t.Fatalf("failed to open file: %v", err)
-		}
-
-		names := f.SheetNames()
+		names := openFile(t, "unicode_sheet.xls").SheetNames()
 		if len(names) != 1 || names[0] != "日本語" {
 			t.Fatalf("expected sheet name %q, got %v", "日本語", names)
 		}

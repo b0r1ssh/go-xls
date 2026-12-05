@@ -65,8 +65,8 @@ func (f *File) readSheetRows(sheet Sheet, yield func(Row) bool) {
 
 	fail := func(err error) {
 		flush()
-		if !stopped {
-			yield(Row{Error: err})
+		if !stopped && !yield(Row{Error: err}) {
+			stopped = true
 		}
 	}
 
