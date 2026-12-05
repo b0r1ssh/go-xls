@@ -13,17 +13,8 @@ func TestXLSReadRows(t *testing.T) {
 	t.Run("valid sheet", func(t *testing.T) {
 		t.Parallel()
 
-		f, err := xls.OpenFile("testdata/valid.xls")
-		if err != nil {
-			t.Fatalf("failed to open file: %v", err)
-		}
-
-		i := 0
-		for range f.ReadRows("Sheet 1") {
-			i++
-		}
-
-		if i == 0 {
+		f := openFile(t, "valid.xls")
+		if rows := readRows(f, "Sheet 1"); len(rows) == 0 {
 			t.Fatalf("expected rows for valid sheet, got 0")
 		}
 	})
@@ -31,18 +22,9 @@ func TestXLSReadRows(t *testing.T) {
 	t.Run("invalid sheet", func(t *testing.T) {
 		t.Parallel()
 
-		f, err := xls.OpenFile("testdata/valid.xls")
-		if err != nil {
-			t.Fatalf("failed to open file: %v", err)
-		}
-
-		i := 0
-		for range f.ReadRows("Sheet 2") {
-			i++
-		}
-
-		if i != 0 {
-			t.Fatalf("expected 0 rows for invalid sheet, got %d", i)
+		f := openFile(t, "valid.xls")
+		if rows := readRows(f, "Sheet 2"); len(rows) != 0 {
+			t.Fatalf("expected 0 rows for invalid sheet, got %d", len(rows))
 		}
 	})
 
@@ -85,19 +67,9 @@ func TestXLSReadRows(t *testing.T) {
 			t.Run(tt.name, func(t *testing.T) {
 				t.Parallel()
 
-				f, err := xls.OpenFile("testdata/" + tt.name)
-				if err != nil {
-					t.Fatalf("failed to open file: %v", err)
-				}
+				f := openFile(t, tt.name)
 
-				rows := make([]xls.Row, 0, tt.expectedRows)
-				cells := make([]xls.Cell, 0, len(tt.expectedCells))
-				for row := range f.ReadRows("Sheet 1") {
-					rows = append(rows, row)
-
-					cells = append(cells, row.Cells...)
-				}
-
+				rows := readRows(f, "Sheet 1")
 				if len(rows) != tt.expectedRows {
 					t.Fatalf("expected %d rows for %s, got %d", tt.expectedRows, tt.name, len(rows))
 				}
@@ -108,15 +80,7 @@ func TestXLSReadRows(t *testing.T) {
 					}
 				}
 
-				if len(cells) != len(tt.expectedCells) {
-					t.Fatalf("expected %d cols for %s, got %d", len(tt.expectedCells), tt.name, len(cells))
-				}
-
-				for i := range tt.expectedCells {
-					if cells[i] != tt.expectedCells[i] {
-						t.Fatalf("expected cell %v for %s, got %v", tt.expectedCells[i], tt.name, cells[i])
-					}
-				}
+				assertCells(t, readCells(t, f, "Sheet 1"), tt.expectedCells)
 			})
 		}
 	})
@@ -140,17 +104,12 @@ func TestXLSReadRows(t *testing.T) {
 			t.Run(tt.name, func(t *testing.T) {
 				t.Parallel()
 
-				f, err := xls.OpenFile("testdata/" + tt.name)
-				if err != nil {
-					t.Fatalf("failed to open file: %v", err)
+				rows := readRows(openFile(t, tt.name), "Sheet 1")
+				if len(rows) == 0 {
+					t.Fatalf("expected rows for %s, got 0", tt.name)
 				}
 
-				var row xls.Row
-				for r := range f.ReadRows("Sheet 1") {
-					row = r
-					break
-				}
-
+				row := rows[0]
 				if row.FirstCol != tt.expectedFirstCol {
 					t.Fatalf("expected FirstCol %d for %s, got %d", tt.expectedFirstCol, tt.name, row.FirstCol)
 				}
@@ -177,19 +136,7 @@ func TestXLSReadRows(t *testing.T) {
 			t.Run(tt.name, func(t *testing.T) {
 				t.Parallel()
 
-				f, err := xls.OpenFile("testdata/" + tt.name)
-				if err != nil {
-					t.Fatalf("failed to open file: %v", err)
-				}
-
-				var rowErrs []error
-				for row := range f.ReadRows("Sheet 1") {
-					if row.Error != nil {
-						rowErrs = append(rowErrs, row.Error)
-					}
-				}
-
-				if len(rowErrs) == 0 {
+				if err := firstError(openFile(t, tt.name), "Sheet 1"); err == nil {
 					t.Fatalf("expected a row error for %s, got none", tt.name)
 				}
 			})
@@ -199,51 +146,22 @@ func TestXLSReadRows(t *testing.T) {
 	t.Run("unicode sheet name", func(t *testing.T) {
 		t.Parallel()
 
-		f, err := xls.OpenFile("testdata/unicode_sheet.xls")
-		if err != nil {
-			t.Fatalf("failed to open file: %v", err)
-		}
-
-		rows := make([]xls.Row, 0, 1)
-		for row := range f.ReadRows("日本語") {
-			rows = append(rows, row)
-		}
-
+		rows := readRows(openFile(t, "unicode_sheet.xls"), "日本語")
 		if len(rows) != 1 {
 			t.Fatalf("expected 1 row, got %d", len(rows))
 		}
 
-		cells := []xls.Cell{
+		assertCells(t, rows[0].Cells, []xls.Cell{
 			{Column: "A", Type: xls.TypeNumeric, Value: float64(1), Index: 0},
 			{Column: "B", Type: xls.TypeString, Value: "日本語", Index: 1},
-		}
-
-		if len(rows[0].Cells) != len(cells) {
-			t.Fatalf("expected cells %v, got %v", cells, rows[0].Cells)
-		}
-
-		for i := range cells {
-			if rows[0].Cells[i] != cells[i] {
-				t.Fatalf("expected cell %v for unicode sheet, got %v", cells[i], rows[0].Cells[i])
-			}
-		}
+		})
 	})
 
 	t.Run("big sheet", func(t *testing.T) {
 		t.Parallel()
 
-		f, err := xls.OpenFile("testdata/big.xls")
-		if err != nil {
-			t.Fatalf("failed to open file: %v", err)
-		}
-
-		rowCount := 0
-		for range f.ReadRows("Sheet 1") {
-			rowCount++
-		}
-
-		if rowCount != 15000 {
-			t.Fatalf("expected 15000 rows for big.xls, got %d", rowCount)
+		if rows := readRows(openFile(t, "big.xls"), "Sheet 1"); len(rows) != 15000 {
+			t.Fatalf("expected 15000 rows for big.xls, got %d", len(rows))
 		}
 	})
 }
