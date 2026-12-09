@@ -27,6 +27,13 @@ func (f *File) sheetByName(name string) (Sheet, bool) {
 	return Sheet{}, false
 }
 
+func (f *File) numericCell(col int, ixfe uint16, value float64) Cell {
+	if f.isDateXFE(ixfe) {
+		return addCellDate(col, ixfe, f.excelDateTime(value))
+	}
+	return addCellNumeric(col, ixfe, value)
+}
+
 func (f *File) readSheetRows(sheet Sheet, yield func(Row) bool) {
 	stream := f.stream
 	if _, err := stream.Seek(int64(sheet.offset), io.SeekStart); err != nil {
@@ -44,8 +51,9 @@ func (f *File) readSheetRows(sheet Sheet, yield func(Row) bool) {
 	pendingSpans := make(map[int][2]uint16)
 
 	type pendingFormulaString struct {
-		row int
-		col int
+		row  int
+		col  int
+		ixfe uint16
 	}
 	var formulaString *pendingFormulaString
 
@@ -121,11 +129,7 @@ func (f *File) readSheetRows(sheet Sheet, yield func(Row) bool) {
 				continue
 			}
 
-			if f.isDateXFE(ixfe) {
-				add(rw, addCellDate(col, f.excelDateTime(value)))
-			} else {
-				add(rw, addCellNumeric(col, value))
-			}
+			add(rw, f.numericCell(col, ixfe, value))
 		case recBLANK:
 			rw, col, err := rec.parseBLANK()
 			if err != nil {
@@ -152,11 +156,7 @@ func (f *File) readSheetRows(sheet Sheet, yield func(Row) bool) {
 			}
 
 			for i := range cols {
-				if f.isDateXFE(ixfes[i]) {
-					add(rw, addCellDate(cols[i], f.excelDateTime(values[i])))
-				} else {
-					add(rw, addCellNumeric(cols[i], values[i]))
-				}
+				add(rw, f.numericCell(cols[i], ixfes[i], values[i]))
 			}
 		case recNUMBER:
 			rw, col, ixfe, value, err := rec.parseNUMBER()
@@ -165,35 +165,31 @@ func (f *File) readSheetRows(sheet Sheet, yield func(Row) bool) {
 				continue
 			}
 
-			if f.isDateXFE(ixfe) {
-				add(rw, addCellDate(col, f.excelDateTime(value)))
-			} else {
-				add(rw, addCellNumeric(col, value))
-			}
+			add(rw, f.numericCell(col, ixfe, value))
 		case recLABELSST:
-			rw, col, value, err := rec.parseLABELSST(f.sst)
+			rw, col, ixfe, value, err := rec.parseLABELSST(f.sst)
 			if err != nil {
 				fail(err)
 				continue
 			}
 
-			add(rw, addCellString(col, value))
+			add(rw, addCellString(col, ixfe, value))
 		case recLABEL:
-			rw, col, value, err := rec.parseLABEL()
+			rw, col, ixfe, value, err := rec.parseLABEL()
 			if err != nil {
 				fail(err)
 				continue
 			}
 
-			add(rw, addCellString(col, value))
+			add(rw, addCellString(col, ixfe, value))
 		case recRSTRING:
-			rw, col, value, err := rec.parseRSTRING()
+			rw, col, ixfe, value, err := rec.parseRSTRING()
 			if err != nil {
 				fail(err)
 				continue
 			}
 
-			add(rw, addCellString(col, value))
+			add(rw, addCellString(col, ixfe, value))
 		case recBOOLERR:
 			rw, col, value, isBoolean, err := rec.parseBOOLERR()
 			if err != nil {
@@ -215,14 +211,10 @@ func (f *File) readSheetRows(sheet Sheet, yield func(Row) bool) {
 
 			switch kind {
 			case formulaStringPending:
-				formulaString = &pendingFormulaString{row: rw, col: col}
+				formulaString = &pendingFormulaString{row: rw, col: col, ixfe: ixfe}
 				continue
 			case formulaNumeric:
-				if f.isDateXFE(ixfe) {
-					add(rw, addCellDate(col, f.excelDateTime(value.(float64))))
-				} else {
-					add(rw, addCellNumeric(col, value.(float64)))
-				}
+				add(rw, f.numericCell(col, ixfe, value.(float64)))
 			case formulaBoolean:
 				add(rw, addCellBoolean(col, value.(bool)))
 			case formulaErrorValue:
@@ -232,7 +224,7 @@ func (f *File) readSheetRows(sheet Sheet, yield func(Row) bool) {
 			}
 		case recSTRING:
 			if formulaString != nil {
-				rw, col := formulaString.row, formulaString.col
+				rw, col, ixfe := formulaString.row, formulaString.col, formulaString.ixfe
 
 				value, err := rec.parseSTRING(rr)
 				if err != nil {
@@ -241,7 +233,7 @@ func (f *File) readSheetRows(sheet Sheet, yield func(Row) bool) {
 					continue
 				}
 
-				add(rw, addCellString(col, value))
+				add(rw, addCellString(col, ixfe, value))
 				formulaString = nil
 			}
 		case recROW:

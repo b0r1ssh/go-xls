@@ -38,7 +38,9 @@ const (
 	TypeBlank
 )
 
-// Cell is a single spreadsheet cell.
+// Cell is a single spreadsheet cell. A numeric, date or string cell read
+// from a workbook also refers to its number format, for File.FormattedValue,
+// so compare cells by their fields rather than with ==.
 type Cell struct {
 	// Column is the spreadsheet-style column label, e.g. "A", "B", "AA".
 	Column string
@@ -51,6 +53,10 @@ type Cell struct {
 
 	// Type indicates the type of value stored in this cell.
 	Type CellType
+
+	// xf is the index of the cell's XF record, which holds its number
+	// format. It is only set for numeric, date and string cells.
+	xf uint16
 }
 
 var columnNames = func() [256]string {
@@ -83,21 +89,23 @@ func makeColumnName(col int) string {
 	return string(buf[i:])
 }
 
-func addCellString(col int, value string) Cell {
+func addCellString(col int, xf uint16, value string) Cell {
 	return Cell{
 		Column: columnLabel(col),
 		Type:   TypeString,
 		Value:  value,
 		Index:  col,
+		xf:     xf,
 	}
 }
 
-func addCellNumeric(col int, value float64) Cell {
+func addCellNumeric(col int, xf uint16, value float64) Cell {
 	return Cell{
 		Column: columnLabel(col),
 		Type:   TypeNumeric,
 		Value:  value,
 		Index:  col,
+		xf:     xf,
 	}
 }
 
@@ -119,12 +127,13 @@ func addCellError(col int, value string) Cell {
 	}
 }
 
-func addCellDate(col int, value time.Time) Cell {
+func addCellDate(col int, xf uint16, value time.Time) Cell {
 	return Cell{
 		Column: columnLabel(col),
 		Type:   TypeDate,
 		Value:  value,
 		Index:  col,
+		xf:     xf,
 	}
 }
 
