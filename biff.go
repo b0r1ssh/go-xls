@@ -24,6 +24,7 @@ const (
 	recFORMAT     = 0x041E
 	recXF         = 0x00E0
 	recDATEMODE   = 0x0022
+	recCOUNTRY    = 0x008C
 	recCONTINUE   = 0x003C
 	recBLANK      = 0x0201
 	recMULBLANK   = 0x00BE
@@ -220,20 +221,21 @@ func (rec biffRecord) parseMULRK() (row int, cols []int, ixfes []uint16, values 
 	return row, cols, ixfes, values, nil
 }
 
-func (rec biffRecord) parseLABELSST(sst []string) (row, col int, value string, err error) {
+func (rec biffRecord) parseLABELSST(sst []string) (row, col int, ixfe uint16, value string, err error) {
 	if len(rec.data) < 10 {
-		return 0, 0, "", errors.New("malformed LABELSST record")
+		return 0, 0, 0, "", errors.New("malformed LABELSST record")
 	}
 
 	row = int(binary.LittleEndian.Uint16(rec.data[0:2]))
 	col = int(binary.LittleEndian.Uint16(rec.data[2:4]))
+	ixfe = binary.LittleEndian.Uint16(rec.data[4:6])
 	idx := binary.LittleEndian.Uint32(rec.data[6:10])
 	s := ""
 	if int(idx) < len(sst) {
 		s = sst[idx]
 	}
 
-	return row, col, s, nil
+	return row, col, ixfe, s, nil
 }
 
 func (rec biffRecord) parseROW() (row int, firstCol, lastCol uint16, err error) {
@@ -299,6 +301,14 @@ func (rec biffRecord) parseDATEMODE() (is1904 bool, err error) {
 	return is1904, nil
 }
 
+func (rec biffRecord) parseCOUNTRY() (ui, system uint16, ok bool) {
+	if len(rec.data) < 4 {
+		return 0, 0, false
+	}
+
+	return binary.LittleEndian.Uint16(rec.data[0:2]), binary.LittleEndian.Uint16(rec.data[2:4]), true
+}
+
 func (rec biffRecord) parseBLANK() (row, col int, err error) {
 	if len(rec.data) < 4 {
 		return 0, 0, errors.New("malformed BLANK record")
@@ -325,35 +335,37 @@ func (rec biffRecord) parseMULBLANK() (row int, cols []int, err error) {
 	return row, cols, nil
 }
 
-func (rec biffRecord) parseLABEL() (row, col int, value string, err error) {
+func (rec biffRecord) parseLABEL() (row, col int, ixfe uint16, value string, err error) {
 	if len(rec.data) < 8 {
-		return 0, 0, "", errors.New("malformed LABEL record")
+		return 0, 0, 0, "", errors.New("malformed LABEL record")
 	}
 
 	row = int(binary.LittleEndian.Uint16(rec.data[0:2]))
 	col = int(binary.LittleEndian.Uint16(rec.data[2:4]))
+	ixfe = binary.LittleEndian.Uint16(rec.data[4:6])
 
 	value, err = parseXLUnicodeString(rec.data[6:])
 	if err != nil {
-		return 0, 0, "", fmt.Errorf("malformed LABEL record: %w", err)
+		return 0, 0, 0, "", fmt.Errorf("malformed LABEL record: %w", err)
 	}
 
-	return row, col, value, nil
+	return row, col, ixfe, value, nil
 }
 
-func (rec biffRecord) parseRSTRING() (row, col int, value string, err error) {
+func (rec biffRecord) parseRSTRING() (row, col int, ixfe uint16, value string, err error) {
 	if len(rec.data) < 8 {
-		return 0, 0, "", errors.New("malformed RSTRING record")
+		return 0, 0, 0, "", errors.New("malformed RSTRING record")
 	}
 
 	row = int(binary.LittleEndian.Uint16(rec.data[0:2]))
 	col = int(binary.LittleEndian.Uint16(rec.data[2:4]))
+	ixfe = binary.LittleEndian.Uint16(rec.data[4:6])
 
 	value, err = parseXLUnicodeString(rec.data[6:])
 	if err != nil {
-		return 0, 0, "", fmt.Errorf("malformed RSTRING record: %w", err)
+		return 0, 0, 0, "", fmt.Errorf("malformed RSTRING record: %w", err)
 	}
-	return row, col, value, nil
+	return row, col, ixfe, value, nil
 }
 
 type formulaKind uint8

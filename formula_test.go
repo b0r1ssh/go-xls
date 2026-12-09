@@ -39,7 +39,7 @@ func TestXLSReadFormulaResults(t *testing.T) {
 			}
 		}
 
-		if result != want[i] {
+		if !sameCell(result, want[i]) {
 			t.Errorf("row %d result = %#v, want %#v", row.Index, result, want[i])
 		}
 	}

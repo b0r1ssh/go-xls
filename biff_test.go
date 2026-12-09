@@ -432,8 +432,8 @@ func TestXLSDateFormats(t *testing.T) {
 		want    xls.CellType
 	}{
 		{"builtin General", nil, 0, xls.TypeNumeric},
-		{"builtin m/d/yy", nil, 14, xls.TypeDate},
-		{"builtin m/d/yy h:mm", nil, 22, xls.TypeDate},
+		{"builtin short date", nil, 14, xls.TypeDate},
+		{"builtin short date and time", nil, 22, xls.TypeDate},
 		{"builtin CJK date first", nil, 27, xls.TypeDate},
 		{"builtin CJK date last", nil, 36, xls.TypeDate},
 		{"builtin accounting", nil, 37, xls.TypeNumeric},
@@ -448,6 +448,12 @@ func TestXLSDateFormats(t *testing.T) {
 		{"custom color", [][]byte{format(164, "[Red]0.00")}, 164, xls.TypeNumeric},
 		{"custom date only in second section", [][]byte{format(164, "0;yyyy")}, 164, xls.TypeNumeric},
 		{"custom code overrides builtin", [][]byte{format(14, "0.00")}, 14, xls.TypeNumeric},
+		{"custom Japanese era", [][]byte{format(164, "[$-411]ge")}, 164, xls.TypeDate},
+		{"custom exponent", [][]byte{format(164, "0.0E+0")}, 164, xls.TypeNumeric},
+		{"custom Buddhist year", [][]byte{format(164, "bbbb")}, 164, xls.TypeDate},
+		{"custom Buddhist year with text", [][]byte{format(164, `"Year "bb`)}, 164, xls.TypeDate},
+		{"custom escaped b", [][]byte{format(164, `0\b`)}, 164, xls.TypeNumeric},
+		{"custom quoted b", [][]byte{format(164, `0"b"`)}, 164, xls.TypeNumeric},
 	}
 
 	for _, tt := range tests {

@@ -19,6 +19,7 @@ const (
 	recFORMULA    = 0x0006
 	recEOF        = 0x000A
 	recDATEMODE   = 0x0022
+	recCOUNTRY    = 0x008C
 	recCONTINUE   = 0x003C
 	recBOUNDSHEET = 0x0085
 	recMULRK      = 0x00BD
@@ -158,10 +159,17 @@ func assertCells(t *testing.T, got, want []xls.Cell) {
 	}
 
 	for i := range want {
-		if got[i] != want[i] {
+		if !sameCell(got[i], want[i]) {
 			t.Errorf("cell %d = %#v, want %#v", i, got[i], want[i])
 		}
 	}
+}
+
+// sameCell reports whether two cells have the same exported fields. Cells
+// read from a workbook also hold the index of their XF record, which tests
+// cannot set.
+func sameCell(a, b xls.Cell) bool {
+	return a.Column == b.Column && a.Index == b.Index && a.Type == b.Type && a.Value == b.Value
 }
 
 type readerAtOnly struct{ r io.ReaderAt }

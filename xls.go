@@ -40,9 +40,22 @@ type File struct {
 	// https://learn.microsoft.com/en-us/openspecs/office_file_formats/ms-xls/4a5e900a-0eb0-4355-8fc1-81aab8f46e8b
 	dateSystem1904 bool
 
-	// dateXFECache caches isDateXFE's result per XF record index; computed
-	// once after parsing since formats/xfFormats don't change afterward.
-	dateXFECache []bool
+	// locale is the language of the Excel that wrote the workbook, if it is
+	// an Asian one, as its COUNTRY record tells. It decides the built-in
+	// formats 27 to 36 and 50 to 58, and the default language of the Asian
+	// date codes.
+	// https://learn.microsoft.com/en-us/openspecs/office_file_formats/ms-xls/2f0dac00-7bd3-4c19-a8d2-aef9b5dc8f6c
+	locale locale
+
+	// region is how the system that saved the workbook shows dates and
+	// times, as its COUNTRY record tells, or else as in the United States.
+	// It decides the built-in formats 14 to 22.
+	region regionalFormats
+
+	// xfFormats holds the compiled number format of each XF record, by XF
+	// index; nil means General. Computed once after parsing since the
+	// FORMAT and XF records don't change afterward.
+	xfFormats []*numFormat
 }
 
 // OpenFile opens the .xls workbook at path. The returned File must be
@@ -139,6 +152,12 @@ func (f *File) compute() error {
 		// in the order the XF records appear in the stream.
 		// https://learn.microsoft.com/en-us/openspecs/office_file_formats/ms-xls/993d15c4-ec04-43e9-ba36-594dfb336c6d
 		xfFormats []uint16
+
+		// country holds the country codes of the COUNTRY record: the one
+		// of the system's regional settings, then the one of Excel's user
+		// interface.
+		// https://learn.microsoft.com/en-us/openspecs/office_file_formats/ms-xls/440b4cc6-215f-439a-af5b-f1b666c1af78
+		country []uint16
 	)
 
 loop:
@@ -201,16 +220,34 @@ loop:
 			}
 
 			f.dateSystem1904 = is1904
+		case recCOUNTRY:
+			// The country of the system's regional settings, else the one
+			// of Excel's user interface. A malformed record only loses the
+			// language, so it is not an error.
+			if ui, system, ok := rec.parseCOUNTRY(); ok {
+				f.locale = localeOfCountry(system)
+				if f.locale == localeDefault {
+					f.locale = localeOfCountry(ui)
+				}
+				country = []uint16{system, ui}
+			}
 		}
 	}
 
 	f.sheets = sheets
+	f.region = regionOfCountry(country...)
 
-	dateXFECache := make([]bool, len(xfFormats))
+	// Many XF records share a number format: compile each one only once.
+	compiled := make(map[uint16]*numFormat)
+	f.xfFormats = make([]*numFormat, len(xfFormats))
 	for i, ifmt := range xfFormats {
-		dateXFECache[i] = isDateXFECode(formats, ifmt)
+		nf, ok := compiled[ifmt]
+		if !ok {
+			nf = newNumFormat(formats, ifmt, f.locale, &f.region)
+			compiled[ifmt] = nf
+		}
+		f.xfFormats[i] = nf
 	}
-	f.dateXFECache = dateXFECache
 
 	return nil
 }

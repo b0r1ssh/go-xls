@@ -15,7 +15,8 @@ func isBuiltinDateFormat(ifmt uint16) bool {
 	switch {
 	case ifmt >= 14 && ifmt <= 22:
 		return true
-	case ifmt >= 27 && ifmt <= 36:
+	case ifmt >= 27 && ifmt <= 36, ifmt >= 50 && ifmt <= 58:
+		// Dates in the Asian versions of Excel.
 		return true
 	case ifmt >= 45 && ifmt <= 47:
 		return true
@@ -31,7 +32,7 @@ func isDateFormatCode(code string) bool {
 	var b strings.Builder
 	for i := 0; i < len(code); i++ {
 		switch c := code[i]; c {
-		case '\\':
+		case '\\', '!':
 			i++
 		case '"':
 			i++
@@ -52,15 +53,32 @@ func isDateFormatCode(code string) bool {
 		return false
 	}
 
-	return strings.ContainsAny(stripped, "yYmMdDhHsS")
+	if strings.ContainsAny(stripped, "yYmMdDhHsS") {
+		return true
+	}
+
+	// The Asian codes aaa, the day of the week, g and e, the era and its
+	// year, and b, the Buddhist year, are dates in a section without digit
+	// placeholders: beside them, e is an exponent, as in 0.0E+0, and g or b
+	// some text.
+	if strings.ContainsAny(stripped, "0#?") {
+		return false
+	}
+	lowered := strings.ToLower(stripped)
+	return strings.Contains(lowered, "aaa") || strings.ContainsAny(lowered, "geb")
 }
 
 func (f *File) isDateXFE(ixfe uint16) bool {
-	if int(ixfe) >= len(f.dateXFECache) {
-		return false
+	nf := f.xfFormat(ixfe)
+	return nf != nil && nf.isDate
+}
+
+func (f *File) xfFormat(ixfe uint16) *numFormat {
+	if int(ixfe) >= len(f.xfFormats) {
+		return nil
 	}
 
-	return f.dateXFECache[ixfe]
+	return f.xfFormats[ixfe]
 }
 
 func isDateXFECode(formats map[uint16]string, ifmt uint16) bool {
