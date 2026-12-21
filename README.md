@@ -22,6 +22,7 @@ iterator without loading the whole sheet into memory.
   recorded as having data, even if some of those columns are empty
 - The text Excel displays for a cell, with its number format applied
   (`00123`, `12.5%`, `1,234.50 €`, `01/02/2024`), through `File.FormattedValue`
+- Workbooks encrypted with a password to open, through `xls.WithPassword`
 
 ## Installation
 
@@ -73,6 +74,32 @@ for row := range f.ReadRows("Sheet1") {
 	fmt.Printf("row %d spans columns %d to %d\n", row.Index, row.FirstCol, row.LastCol)
 }
 ```
+
+### Password-protected workbooks
+
+A workbook saved with a password to open is encrypted. Give its password
+with `xls.WithPassword`, which is ignored for a workbook that is not
+encrypted:
+
+```go
+f, err := xls.OpenFile("report.xls", xls.WithPassword("secret"))
+switch {
+case errors.Is(err, xls.ErrPasswordRequired):
+	// The workbook is encrypted and no password was given.
+case errors.Is(err, xls.ErrIncorrectPassword):
+	// The password does not open the workbook.
+case err != nil:
+	log.Fatal(err)
+}
+```
+
+The RC4 encryption of Excel 97 ("Office 97/2000 compatible") and the RC4
+CryptoAPI encryption of later versions are supported. A workbook that Excel
+encrypted without a password to open, with its default password
+`VelvetSweatshop`, opens without one. XOR obfuscation, a weak encryption of
+older versions, is not supported: opening such a workbook returns
+`xls.ErrUnsupportedEncryption`. A password that only protects sheets from
+changes does not encrypt the workbook, and is not needed to read it.
 
 ### Cell types
 
