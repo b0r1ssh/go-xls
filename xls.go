@@ -56,11 +56,35 @@ type File struct {
 	// index; nil means General. Computed once after parsing since the
 	// FORMAT and XF records don't change afterward.
 	xfFormats []*numFormat
+
+	// keys decrypt the Workbook stream of an encrypted workbook; nil if
+	// it is not encrypted.
+	keys blockKeys
+}
+
+// Option sets how OpenFile and OpenReader open a workbook.
+type Option func(*options)
+
+type options struct {
+	password string
+}
+
+// WithPassword gives the password that opens a workbook encrypted with a
+// password to open. It is ignored for a workbook that is not encrypted.
+func WithPassword(password string) Option {
+	return func(o *options) {
+		o.password = password
+	}
 }
 
 // OpenFile opens the .xls workbook at path. The returned File must be
 // closed with Close.
-func OpenFile(path string) (*File, error) {
+//
+// A workbook encrypted with a password to open needs that password, given
+// with WithPassword: without it, OpenFile returns ErrPasswordRequired, and
+// with a wrong one, ErrIncorrectPassword. A workbook that Excel encrypted
+// without a password to open needs none.
+func OpenFile(path string, opts ...Option) (*File, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -68,12 +92,18 @@ func OpenFile(path string) (*File, error) {
 
 	// read the whole file up front so the CFB reader serves sectors from
 	// memory instead of issuing a syscall per sector.
-	return OpenReader(bytes.NewReader(data))
+	return OpenReader(bytes.NewReader(data), opts...)
 }
 
 // OpenReader opens a .xls workbook from r. Unlike OpenFile, the caller
-// retains ownership of r and Close will not close it.
-func OpenReader(r io.ReaderAt) (*File, error) {
+// retains ownership of r and Close will not close it. An encrypted
+// workbook needs its password, as with OpenFile.
+func OpenReader(r io.ReaderAt, opts ...Option) (*File, error) {
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
+
 	size, err := readerSize(r)
 	if err != nil {
 		return nil, err
@@ -98,7 +128,7 @@ func OpenReader(r io.ReaderAt) (*File, error) {
 		stream: stream,
 	}
 
-	if err := f.compute(); err != nil {
+	if err := f.compute(o.password); err != nil {
 		return nil, err
 	}
 
@@ -137,8 +167,18 @@ func (f *File) SheetNames() []string {
 	return names
 }
 
-func (f *File) compute() error {
-	rr := &recordReader{r: f.stream}
+// newRecordReader returns a reader of the records of the Workbook stream
+// from offset, the start of a record, at which the stream is.
+func (f *File) newRecordReader(offset int64) *recordReader {
+	rr := &recordReader{r: f.stream, pos: offset}
+	if f.keys != nil {
+		rr.dec = newDecrypter(f.keys)
+	}
+	return rr
+}
+
+func (f *File) compute(password string) error {
+	rr := f.newRecordReader(0)
 
 	var (
 		sheets []Sheet
@@ -174,6 +214,20 @@ loop:
 		switch rec.recType {
 		case recEOF:
 			break loop
+		case recFILEPASS:
+			// The records that follow are encrypted.
+			enc, err := rec.parseFILEPASS()
+			if err != nil {
+				return err
+			}
+
+			keys, err := unlock(enc, password)
+			if err != nil {
+				return err
+			}
+
+			f.keys = keys
+			rr.dec = newDecrypter(keys)
 		case recBOUNDSHEET:
 			offset, sheetType, name, err := rec.parseBOUNDSHEET()
 			if err != nil {

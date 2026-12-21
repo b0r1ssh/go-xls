@@ -41,7 +41,7 @@ func (f *File) readSheetRows(sheet Sheet, yield func(Row) bool) {
 		return
 	}
 
-	rr := &recordReader{r: stream}
+	rr := f.newRecordReader(int64(sheet.offset))
 
 	cur := Row{Index: -1}
 

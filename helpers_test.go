@@ -19,6 +19,7 @@ const (
 	recFORMULA    = 0x0006
 	recEOF        = 0x000A
 	recDATEMODE   = 0x0022
+	recFILEPASS   = 0x002F
 	recCOUNTRY    = 0x008C
 	recCONTINUE   = 0x003C
 	recBOUNDSHEET = 0x0085
@@ -36,6 +37,7 @@ const (
 	recROW        = 0x0208
 	recRK         = 0x027E
 	recFORMAT     = 0x041E
+	recBOF        = 0x0809
 )
 
 const testSheet = "Sheet1"

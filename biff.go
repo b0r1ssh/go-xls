@@ -32,6 +32,15 @@ const (
 	recRSTRING    = 0x00D6
 	recFORMULA    = 0x0006
 	recSTRING     = 0x0207
+
+	// Records that matter to encrypted workbooks.
+	recBOF          = 0x0809
+	recFILEPASS     = 0x002F
+	recUSREXCL      = 0x0194
+	recFILELOCK     = 0x0195
+	recINTERFACEHDR = 0x00E1
+	recRRDINFO      = 0x0196
+	recRRDHEAD      = 0x0138
 )
 
 type biffRecord struct {
@@ -42,6 +51,13 @@ type biffRecord struct {
 type recordReader struct {
 	r   io.Reader
 	buf []byte
+
+	// pos is the offset in the stream of the next record.
+	pos int64
+
+	// dec decrypts the records of an encrypted workbook, and is nil for
+	// one that is not encrypted.
+	dec *decrypter
 }
 
 func (rr *recordReader) next() (biffRecord, error) {
@@ -62,6 +78,12 @@ func (rr *recordReader) next() (biffRecord, error) {
 			return biffRecord{}, fmt.Errorf("failed to read BIFF record body: %w", err)
 		}
 	}
+
+	if rr.dec != nil {
+		rr.dec.decryptRecord(recType, data, rr.pos+int64(len(hdr)))
+	}
+	rr.pos += int64(len(hdr) + length)
+
 	return biffRecord{recType: recType, data: data}, nil
 }
 
